@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="pt">
 <head>
@@ -16,7 +15,6 @@
     .dia { flex: 0 0 auto; border: 1px solid #2b3c52; background: #16202d; color: #cbd5e1; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
     .dia.ativo { background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 700; }
     main { padding: 16px; display: grid; gap: 12px; max-width: 720px; margin: 0 auto; }
-    .aviso { background: #121a24; border: 1px dashed #334155; border-radius: 14px; padding: 14px; color: #cbd5e1; font-size: 14px; }
     .jogo { background: #121a24; border: 1px solid #223042; border-radius: 14px; padding: 14px; }
     .meta { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
     .equipas { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
@@ -29,7 +27,7 @@
   <header>
     <div class="topo-app">
       <div class="titulo">Jogos do Dia</div>
-      <div class="estado" id="estado">A carregar...</div>
+      <div class="estado" id="estado">Pronto</div>
     </div>
     <div class="dias" id="dias"></div>
   </header>
@@ -44,28 +42,29 @@
     const datas = Array.from({ length: 7 }, (_, offset) => {
       const d = new Date();
       d.setDate(d.getDate() + offset - 1);
-      const iso = d.toISOString().slice(0, 10);
-      const label = `${nomesSemana[d.getDay()]}${String(d.getDate()).padStart(2, "0")}`;
-      return { iso, label };
+      return {
+        iso: d.toISOString().slice(0, 10),
+        label: `${nomesSemana[d.getDay()]}${String(d.getDate()).padStart(2, "0")}`
+      };
     });
 
     const EXEMPLO = [
       { liga: "Premier League", hora: "16:30", casa: "Arsenal", fora: "Liverpool" },
-      { liga: "Liga Portugal", hora: "20:30", casa: "Sporting", fora: "FC Porto" }
+      { liga: "Liga Portugal", hora: "20:30", casa: "Sporting", fora: "FC Porto" },
+      { liga: "La Liga", hora: "20:00", casa: "Real Madrid", fora: "Sevilla" }
     ];
 
     let idxAtivo = 1;
 
-    function gerarAnalise(jogo) {
-      const horaNum = parseInt((jogo.hora || "15").slice(0, 2), 10) || 15;
-      const ritmo = horaNum >= 19 ? "noturno de maior intensidade tática" : "de ritmo mais direto";
-      return `<strong>Leitura rápida:</strong> Duelo ${ritmo} em <em>${jogo.liga}</em>. Fator casa de <strong>${jogo.casa}</strong>, transições de <strong>${jogo.fora}</strong> e bolas paradas nos últimos 20 minutos.`;
+    function gerarAnalise(j) {
+      return `<strong>Leitura rápida:</strong> Duelo em <em>${j.liga}</em>. Atenção ao arranque de <strong>${j.casa}</strong>, transições de <strong>${j.fora}</strong> e bolas paradas.`;
     }
 
     function renderDias() {
       diasEl.innerHTML = "";
       datas.forEach((d, i) => {
         const b = document.createElement("button");
+        b.type = "button";
         b.className = "dia" + (i === idxAtivo ? " ativo" : "");
         b.textContent = d.label;
         b.onclick = () => {
@@ -77,15 +76,9 @@
       });
     }
 
-    function renderJogos(jogos, fonte) {
-      estadoEl.textContent = fonte;
+    function renderJogos(jogos, labelEstado) {
+      estadoEl.textContent = labelEstado;
       listaEl.innerHTML = "";
-
-      if (!jogos.length) {
-        listaEl.innerHTML = `<div class="aviso">Sem jogos nesta data.</div>`;
-        return;
-      }
-
       jogos.forEach((j, idx) => {
         const card = document.createElement("div");
         card.className = "jogo";
@@ -103,24 +96,33 @@
     }
 
     async function carregarJogos(dataIso) {
-      estadoEl.textContent = "A atualizar...";
-      listaEl.innerHTML = `<div class="aviso">A buscar jogos de ${dataIso}...</div>`;
+      estadoEl.textContent = "A sincronizar...";
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
 
       try {
         const url = `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${dataIso}&s=Soccer`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
         if (!res.ok) throw new Error("HTTP");
         const data = await res.json();
         const eventos = Array.isArray(data.events) ? data.events : [];
-
-        const jogos = eventos.slice(0, 30).map((ev) => ({
+        const jogos = eventos.slice(0, 25).map((ev) => ({
           liga: ev.strLeague || "Futebol",
           hora: (ev.strTime || "").slice(0, 5),
           casa: ev.strHomeTeam || "Casa",
           fora: ev.strAwayTeam || "Fora"
         }));
+        renderJogos(jogos.length ? jogos : EXEMPLO, jogos.length ? `${jogos.length} jogos` : "Base");
+      } catch (e) {
+        clearTimeout(timer);
+        renderJogos(EXEMPLO, "Base (offline)");
+      }
+    }
 
-        if (jogos.length) {
-          renderJogos(jogos, `${jogos.length} jogos`);
-        } else {
-          renderJogos(EX
+    renderDias();
+    renderJogos(EXEMPLO, "A carregar...");
+    carregarJogos(datas[idxAtivo].iso);
+  </script>
+</body>
+</html>
