@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jogos do Dia</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0d0f12; color: #f3f4f6; }
+    header { padding: 14px 16px; border-bottom: 1px solid #22262e; position: sticky; top: 0; background: #0d0f12; }
+    .dias { display: flex; gap: 8px; overflow-x: auto; padding-top: 8px; }
+    .dia { border: 1px solid #2a2f3a; background: #151921; color: #cbd5e1; padding: 8px 12px; border-radius: 10px; font-weight: 600; }
+    .dia.ativo { background: #16a34a; color: #fff; border-color: #16a34a; }
+    main { padding: 16px; }
+    .box { border: 1px dashed #2e3440; border-radius: 12px; padding: 18px; color: #9ca3af; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Jogos do Dia</strong> · <span id="estado">Sem API ligada</span></div>
+    <div class="dias" id="dias"></div>
+  </header>
+  <main>
+    <div class="box" id="lista">A aguardar ligação aos jogos do dia...</div>
+  </main>
+  <script>
+    const nomes = ["DOM","SEG","TER","QUA","QUI","SEX","SÁB"];
+    const hoje = new Date();
+    const diasEl = document.getElementById("dias");
+    const listaEl = document.getElementById("lista");
+
+    for (let i = -1; i <= 4; i++) {
+      const d = new Date(hoje);
+      d.setDate(hoje.getDate() + i);
+      const iso = d.toISOString().slice(0, 10);
+      const btn = document.createElement("button");
+      btn.className = "dia" + (i === 0 ? " ativo" : "");
+      btn.textContent = `${nomes[d.getDay()]}${d.getDate()}`;
+      btn.onclick = () => {
+        document.querySelectorAll(".dia").forEach(b => b.classList.remove("ativo"));
+        btn.classList.add("ativo");
+        listaEl.textContent = `Dia selecionado: ${iso} (pronto para ligar a API).`;
+      };
+      diasEl.appendChild(btn);
+    }
+  </script>
+</body>
+</html>
