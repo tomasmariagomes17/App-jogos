@@ -10,7 +10,9 @@
     header { position: sticky; top: 0; background: #111822; border-bottom: 1px solid #223042; padding: 14px 16px; z-index: 10; }
     .topo-app { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
     .titulo { font-size: 17px; font-weight: 700; }
+    .acoes { display: flex; align-items: center; gap: 8px; }
     .estado { font-size: 12px; color: #94a3b8; }
+    .btn-sync { border: 1px solid #2b3c52; background: #16202d; color: #e6edf3; border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
     .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
     .dia { flex: 0 0 auto; border: 1px solid #2b3c52; background: #16202d; color: #cbd5e1; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
     .dia.ativo { background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 700; }
@@ -27,7 +29,10 @@
   <header>
     <div class="topo-app">
       <div class="titulo">Jogos do Dia</div>
-      <div class="estado" id="estado">Pronto</div>
+      <div class="acoes">
+        <span class="estado" id="estado">Pronto</span>
+        <button class="btn-sync" id="btnSync" type="button">Atualizar</button>
+      </div>
     </div>
     <div class="dias" id="dias"></div>
   </header>
@@ -37,6 +42,7 @@
     const diasEl = document.getElementById("dias");
     const listaEl = document.getElementById("lista");
     const estadoEl = document.getElementById("estado");
+    const btnSync = document.getElementById("btnSync");
 
     const nomesSemana = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
     const datas = Array.from({ length: 7 }, (_, offset) => {
@@ -95,33 +101,62 @@
       });
     }
 
+    async function fetchJson(url, ms = 6000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     async function carregarJogos(dataIso) {
       estadoEl.textContent = "A sincronizar...";
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
 
       try {
-        const url = `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${dataIso}&s=Soccer`;
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) throw new Error("HTTP");
-        const data = await res.json();
-        const eventos = Array.isArray(data.events) ? data.events : [];
-        const jogos = eventos.slice(0, 25).map((ev) => ({
+        // 1) Jogos do dia via TheSportsDB
+        const dayData = await fetchJson(
+          `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${dataIso}&s=Soccer`
+        );
+        const eventos = Array.isArray(dayData?.events) ? dayData.events : [];
+        let jogos = eventos.slice(0, 30).map((ev) => ({
           liga: ev.strLeague || "Futebol",
           hora: (ev.strTime || "").slice(0, 5),
           casa: ev.strHomeTeam || "Casa",
           fora: ev.strAwayTeam || "Fora"
         }));
-        renderJogos(jogos.length ? jogos : EXEMPLO, jogos.length ? `${jogos.length} jogos` : "Base");
+
+        // 2) Se o dia vier vazio, tenta próximos jogos da Premier League (ID 4328)
+        if (!jogos.length) {
+          const nextData = await fetchJson(
+            `https://www.thesportsdb.com/api/v1/json/3/eventsnextleague.php?id=4328`
+          );
+          const prox = Array.isArray(nextData?.events) ? nextData.events : [];
+          jogos = prox.slice(0, 15).map((ev) => ({
+            liga: ev.strLeague || "Premier League",
+            hora: `${ev.dateEvent || ""} ${(ev.strTime || "").slice(0, 5)}`.trim(),
+            casa: ev.strHomeTeam || "Casa",
+            fora: ev.strAwayTeam || "Fora"
+          }));
+        }
+
+        if (jogos.length) {
+          renderJogos(jogos, `API · ${jogos.length}`);
+        } else {
+          renderJogos(EXEMPLO, "Base (sem dados)");
+        }
       } catch (e) {
-        clearTimeout(timer);
-        renderJogos(EXEMPLO, "Base (offline)");
+        renderJogos(EXEMPLO, "Base (API bloqueada/timeout)");
       }
     }
 
+    btnSync.onclick = () => carregarJogos(datas[idxAtivo].iso);
+
     renderDias();
-    renderJogos(EXEMPLO, "A carregar...");
+    renderJogos(EXEMPLO, "A ligar...");
     carregarJogos(datas[idxAtivo].iso);
   </script>
 </body>
